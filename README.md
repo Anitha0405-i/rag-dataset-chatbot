@@ -2,7 +2,9 @@
 
 A chatbot that answers questions about a college using only the information in a CSV dataset. If the answer isn't in the dataset, it says so instead of guessing.
 
-I built this as a Retrieval-Augmented Generation (RAG) project. The idea is simple: instead of letting a language model answer from its own memory, the app first searches the dataset for the most relevant records and then asks the model to write an answer using only those records.
+**Live demo:** https://anitha0405-i-rag-dataset-chatbot-app-lqzcug.streamlit.app
+
+I built this as a Retrieval-Augmented Generation (RAG) project. Instead of letting a language model answer from its own memory, the app first searches the dataset for the most relevant records and then asks the model to write an answer using only those records.
 
 ## How it works
 
@@ -11,7 +13,7 @@ I built this as a Retrieval-Augmented Generation (RAG) project. The idea is simp
 3. Every text is converted into an embedding with Sentence Transformers and stored in a FAISS index. The index is saved to disk so it is only built once.
 4. When a user asks something, the question is embedded with the same model and the 3 closest records are retrieved.
 5. Records with a similarity score below the threshold (0.35) are thrown away. If nothing is left, the bot replies with the fallback message without calling the LLM at all.
-6. Otherwise the remaining records and the question are sent to the LLM (via Groq), which is told to answer only from that context.
+6. Otherwise the remaining records and the question are sent to the LLM (through Groq), which is told to answer only from that context.
 
 If the information isn't available, the bot replies:
 
@@ -22,7 +24,7 @@ If the information isn't available, the bot replies:
 - Dataset loading and cleaning with Pandas
 - Semantic search using Sentence Transformers (`all-MiniLM-L6-v2`) and FAISS
 - Similarity threshold to reject unrelated questions
-- Answers generated from retrieved records only
+- Answers generated from the retrieved records only
 - Streamlit chat interface with:
   - chat input and user/bot messages
   - conversation history in the sidebar
@@ -30,7 +32,9 @@ If the information isn't available, the bot replies:
   - loading spinner while the answer is generated
   - error messages if retrieval or the API call fails
   - retrieved source records with similarity scores
-- A Test Report page inside the app that runs all test cases
+- Choice of LLM provider and model (Groq models, or a local Ollama model)
+- Upload your own CSV or JSON dataset and chat with it
+- Built-in Test Report page that runs all the test cases
 
 ## Tech stack
 
@@ -56,19 +60,17 @@ rag-dataset-chatbot/
 │   ├── llm.py
 │   ├── chatbot.py
 │   └── evaluation.py
-├── screenshots/
+├── screenshot/
 ├── app.py
 ├── run_tests.py
-├── test_retrieval.py
 ├── requirements.txt
-├── .env.example
-├── README.md
-└── test_report.md
+├── GUIDE.md
+└── README.md
 ```
 
 ## Dataset
 
-The dataset is a small College FAQ file I created for this project (`data/college_faq.csv`). It has three columns: Category, Question and Answer, and covers courses, admissions, fees, hostel, placements, facilities and contact details.
+The dataset is a small College FAQ file I created for this project (`data/college_faq.csv`). It has three columns (Category, Question and Answer) and covers courses, admissions, fees, hostel, placements, facilities and contact details.
 
 It deliberately contains one blank row and one duplicate row so the cleaning step has something to remove. After cleaning, 29 rows become 27.
 
@@ -77,7 +79,7 @@ It deliberately contains one blank row and one duplicate row so the cleaning ste
 You need Python 3.10 or later.
 
 ```bash
-git clone <your-repository-url>
+git clone https://github.com/Anitha0405-i/rag-dataset-chatbot.git
 cd rag-dataset-chatbot
 python -m venv venv
 ```
@@ -105,13 +107,7 @@ pip install -r requirements.txt
 
 The app needs a Groq API key. You can get a free one at https://console.groq.com.
 
-Copy the example file:
-
-```bash
-cp .env.example .env
-```
-
-Open `.env` and fill in your details:
+Create a file named `.env` in the project folder with:
 
 ```
 GROQ_API_KEY=your_key_here
@@ -120,7 +116,14 @@ GROQ_MODEL=openai/gpt-oss-20b
 
 The `.env` file is listed in `.gitignore`, so your key is never uploaded. Please don't commit it.
 
-If Groq reports that the model doesn't exist, run the snippet below to see which models your key can use, and put one of them in `GROQ_MODEL`.
+If you deploy on Streamlit Community Cloud, there is no `.env` file. Put the same two lines in the app's **Settings > Secrets** instead, written like this:
+
+```toml
+GROQ_API_KEY = "your_key_here"
+GROQ_MODEL = "openai/gpt-oss-20b"
+```
+
+If Groq says the model doesn't exist, run the command below to see which models your key can use, and put one of them in `GROQ_MODEL`.
 
 ```bash
 python -c "from dotenv import load_dotenv; load_dotenv(); from groq import Groq; [print(m.id) for m in Groq().models.list().data]"
@@ -134,12 +137,15 @@ streamlit run app.py
 
 The first run downloads the embedding model (about 90 MB) and builds the `index/` folder, so it takes a minute. After that it starts quickly. If you edit the CSV, delete the `index/` folder so the embeddings are rebuilt.
 
+The Ollama option only works when you run the app on your own computer with Ollama installed. On the hosted demo, use Groq.
+
 ## Sample questions
 
 | Question | What should happen |
 |---|---|
 | What courses are available? | Lists B.Tech, M.Tech, MBA and MCA |
 | What is the B.Tech tuition fee? | Rs. 85,000 per year |
+| What is the MBA tuition fee? | Rs. 1,20,000 per year |
 | What is the admission eligibility for Computer Science? | 60% marks in Physics, Chemistry and Mathematics, plus an entrance exam score |
 | Which programs can students study? | Same course list, even though the wording is different |
 | Does the institution help students find jobs? | Placement information |
@@ -166,47 +172,35 @@ To run the tests:
 python run_tests.py
 ```
 
-This prints a pass/fail line for each test and writes the full table to `test_report.md`. You can also open the **Test Report** page in the app's sidebar and click **Run all tests**.
-
-To check only the search step, without the LLM:
-
-```bash
-python test_retrieval.py
-```
-
-The results are saved in `test_report.md` and `retrieval_report.md`.
+This prints a pass or fail line for each test and writes the full table to `test_report.md`. You can also open the **Test Report** page in the app's sidebar and click **Run all tests**.
 
 ## Retrieval settings
 
 - **Top-k:** 3 records per question
-- **Similarity threshold:** 0.35. Records scoring below this are treated as not relevant. A lower value lets more paraphrased questions through but risks letting unrelated ones in; a higher value does the opposite.
+- **Similarity threshold:** 0.35. Records scoring below this are treated as not relevant. A lower value lets more paraphrased questions through but risks letting unrelated ones in. A higher value does the opposite.
 
 ## Screenshots
 
 Home page
 
-[Home page](screenshots/01_home_page.png)
+[Home page](screenshot/Home.png)
 
-A question answered from the dataset
+Factual question: answered from the dataset
 
-[Answered question](screenshots/02_answered_question.png)
+[Factual questions](screenshot/Factual%20questions.png)
 
-A paraphrased question
+Paraphrased question: different words, same meaning
 
-[Paraphrased question](screenshots/03_paraphrased_question.png)
+[Paraphrased questions](screenshot/Paraphrased%20questions.png)
 
-A question the dataset can't answer (fallback)
+Out-of-dataset question: the bot refuses instead of guessing
 
-[Fallback response](screenshots/04_fallback_response.png)
+[Out-of-dataset questions](screenshot/Out-of-dataset%20questions.png)
 
-Retrieved sources with similarity scores
+Retrieval testing: the correct record is found, with its similarity score
 
-[Retrieved sources](screenshots/06_retrieved_sources.png)
+[Retrieval testing](screenshot/Retrieval%20testing.png)
 
-Conversation history
+Grounding: the answer matches the retrieved source
 
-[Conversation history](screenshots/07_conversation_history.png)
-
-Test report
-
-[Test report](screenshots/09_test_report.png)
+[Grounding](screenshot/Grounding.png)
